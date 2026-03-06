@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { Search as SearchIcon, Loader2, Music, Play, Heart } from 'lucide-react'
 import SearchBar from '../components/SearchBar'
 import SongCard from '../components/SongCard'
@@ -9,14 +9,25 @@ export default function SearchPage() {
     const [loading, setLoading] = useState(false)
     const [searched, setSearched] = useState(false)
     const [error, setError] = useState(null)
+    const abortControllerRef = useRef(null)
 
     const handleSearch = useCallback(async (query) => {
+        // Cancel any previous in-flight search
+        if (abortControllerRef.current) {
+            abortControllerRef.current.abort()
+        }
+        const controller = new AbortController()
+        abortControllerRef.current = controller
+
         setLoading(true)
         setError(null)
         setSearched(true)
 
         try {
-            const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/search?q=${encodeURIComponent(query)}&n=4`)
+            const response = await fetch(
+                `${import.meta.env.VITE_BACKEND_URL}/api/search?q=${encodeURIComponent(query)}&n=4`,
+                { signal: controller.signal }
+            )
             const data = await response.json()
 
             if (data.error) {
@@ -26,7 +37,8 @@ export default function SearchPage() {
                 setResults(data.results || [])
             }
         } catch (err) {
-            setError('Failed to search. Make sure the Node.js backend is running on port 5000.')
+            if (err.name === 'AbortError') return // Silently ignore cancelled requests
+            setError('Failed to search. Please try again.')
             setResults([])
         } finally {
             setLoading(false)

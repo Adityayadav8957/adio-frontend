@@ -27,16 +27,29 @@ export default function PlayerBar() {
     useEffect(() => {
         if (!currentSong) return
 
+        // Immediately stop whatever was playing before
+        if (audioRef.current) {
+            audioRef.current.pause()
+            audioRef.current.src = ''
+        }
+        setStreamUrl(null)
+
+        const controller = new AbortController()
+
         const fetchStream = async () => {
             setLoading(true)
             try {
-                const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/stream/${currentSong.id}`)
+                const response = await fetch(
+                    `${import.meta.env.VITE_BACKEND_URL}/api/stream/${currentSong.id}`,
+                    { signal: controller.signal }
+                )
                 const data = await response.json()
 
                 if (data.url) {
                     setStreamUrl(data.url)
                 }
             } catch (error) {
+                if (error.name === 'AbortError') return // song changed again, ignore
                 console.error('Failed to fetch stream:', error)
             } finally {
                 setLoading(false)
@@ -44,7 +57,11 @@ export default function PlayerBar() {
         }
 
         fetchStream()
+
+        // Cancel fetch if user switches song before it finishes
+        return () => controller.abort()
     }, [currentSong?.id])
+
 
     // Handle audio element
     useEffect(() => {
