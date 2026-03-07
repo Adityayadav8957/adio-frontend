@@ -39,17 +39,16 @@ export default function PlayerBar() {
         const fetchStream = async () => {
             setLoading(true)
             try {
-                const response = await fetch(
+                // Warm the server cache (fast — just metadata)
+                await fetch(
                     `${import.meta.env.VITE_BACKEND_URL}/api/stream/${currentSong.id}`,
                     { signal: controller.signal }
                 )
-                const data = await response.json()
-
-                if (data.url) {
-                    setStreamUrl(data.url)
-                }
+                // Use the proxy route as the audio src — YouTube CDN URLs are
+                // IP-locked to the server, so the browser cannot play them directly.
+                setStreamUrl(`${import.meta.env.VITE_BACKEND_URL}/api/proxy-audio/${currentSong.id}`)
             } catch (error) {
-                if (error.name === 'AbortError') return // song changed again, ignore
+                if (error.name === 'AbortError') return
                 console.error('Failed to fetch stream:', error)
             } finally {
                 setLoading(false)
@@ -58,9 +57,9 @@ export default function PlayerBar() {
 
         fetchStream()
 
-        // Cancel fetch if user switches song before it finishes
         return () => controller.abort()
     }, [currentSong?.id])
+
 
 
     // Handle audio element
